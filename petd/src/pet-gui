@@ -1,0 +1,65 @@
+#!/usr/bin/python3
+"""pet-gui - a tiny always-on-top window showing the petd pet."""
+import json
+import os
+import tkinter as tk
+from pathlib import Path
+
+STATE_FILE = Path(os.environ.get("PETD_STATE_DIR", "/var/lib/petd")) / "state.json"
+FACES = {"happy": "(^_^)", "sleepy": "(-_-)zZ", "stressed": "(>_<)",
+         "sick": "(x_x)~", "fainted": "(@_@)"}
+COLORS = {"happy": "#9be29b", "sleepy": "#9fc3f5", "stressed": "#f59a6b",
+          "sick": "#d3a3e6", "fainted": "#9a9a9a"}
+
+
+def bar(v):
+    n = round(v / 10)
+    return "#" * n + "." * (10 - n)
+
+
+def refresh():
+    try:
+        s = json.loads(STATE_FILE.read_text())   # read-only: daemon owns state
+    except (FileNotFoundError, json.JSONDecodeError):
+        s = None
+    if s is None:
+        bg, f, txt = "#dddddd", "(?_?)", "no pet\nis petd running?"
+    else:
+        bg = COLORS.get(s["mood"], "#dddddd")
+        f = FACES.get(s["mood"], "(?_?)")
+        txt = (f"{s['name']} is {s['mood']}\n"
+               f"cpu    [{bar(s['cpu'])}] {s['cpu']:3}%\n"
+               f"disk   [{bar(s['disk'])}] {s['disk']:3}%\n"
+               f"health [{bar(s['health'])}] {s['health']:3}")
+    for w in (root, face, info):
+        w.config(bg=bg)
+    face.config(text=f)
+    info.config(text=txt)
+    root.after(1000, refresh)            # Tk timer; never sleep() in a GUI
+
+
+root = tk.Tk()
+root.overrideredirect(True)              # no title bar / border
+root.attributes("-topmost", True)
+root.geometry("-20+60")                  # 20px from the right edge, 60px from top
+face = tk.Label(root, font=("monospace", 30, "bold"))
+face.pack(padx=14, pady=(10, 0))
+info = tk.Label(root, font=("monospace", 10), justify="left")
+info.pack(padx=14, pady=(6, 12))
+
+
+def start_drag(e):
+    root.drag_x, root.drag_y = e.x_root - root.winfo_x(), e.y_root - root.winfo_y()
+
+
+def drag(e):
+    root.geometry(f"+{e.x_root - root.drag_x}+{e.y_root - root.drag_y}")
+
+
+for w in (root, face, info):
+    w.bind("<Button-1>", start_drag)     # left press: remember grab point
+    w.bind("<B1-Motion>", drag)          # left drag: move window
+    w.bind("<Button-3>", lambda e: root.destroy())   # right-click: quit
+
+refresh()
+root.mainloop()

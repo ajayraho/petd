@@ -1,0 +1,128 @@
+#!/usr/bin/python3
+"""petd - a virtual pet whose mood follows this machine's CPU and disk."""
+import configparser
+import json
+import os
+import shutil
+import signal
+import time
+from pathlib import Path
+
+CONFIG = Path(os.environ.get("PETD_CONFIG", "/etc/petd.conf"))
+STATE_DIR = Path(os.environ.get("STATE_DIRECTORY")
+                 or os.environ.get("PETD_STATE_DIR", "/var/lib/petd"))
+STATE_FILE = STATE_DIR / "state.json"
+
+running = True
+
+
+def log(msg):
+    print(msg, flush=True)               # stdout -> journal under systemd
+
+
+def stop(signum, frame):
+    global running
+    running = False                      # SIGTERM from `systemctl stop`
+
+
+def load_config():
+    cp = configparser.ConfigParser()
+    cp.read(CONFIG)
+    sec = cp["pet"] if cp.has_section("pet") else {}
+    num = lambda key, default: float(sec.get(key, default))
+    return {"name": sec.get("name", "Bitsy"),
+            "tick": num("tick_seconds", "5"),
+            "cpu_warn": num("cpu_warn", "50"), "cpu_sick": num("cpu_sick", "90"),
+            "disk_warn": num("disk_warn", "80"), "disk_sick": num("disk_sick", "90")}
+
+
+def load_state(name):
+    try:
+        return json.loads(STATE_FILE.read_text())
+    except FileNotFoundError:
+        log(f"An egg cracks... {name} has hatched!")
+        return {"name": name, "born": time.time(), "age": 0,
+                "health": 100, "mood": "happy", "cpu": 0, "disk": 0}
+
+
+def save_state(state):
+    tmp = STATE_FILE.with_suffix(".tmp")  # atomic: write temp, then rename
+    tmp.write_text(json.dumps(state, indent=2))
+    os.replace(tmp, STATE_FILE)
+
+
+def cpu_times():
+    # First line of /proc/stat: "cpu user nice system idle iowait irq softirq steal ..."
+    with open("/proc/stat") as f:
+        vals = [int(v) for v in f.readline().split()[1:9]]
+    idle = vals[3] + vals[4]             # idle + iowait
+    return idle, sum(vals)
+
+
+def cpu_percent(prev, now):
+    d_idle, d_total = now[0] - prev[0], now[1] - prev[1]
+    return 0.0 if d_total == 0 else 100 * (1 - d_idle / d_total)
+
+
+def disk_percent():
+    du = shutil.disk_usage("/")
+    return du.used / du.total * 100
+
+
+def tick(state, cfg, cpu):
+    disk = disk_percent()
+    state["age"] += 1
+    state["cpu"], state["disk"] = round(cpu), round(disk)
+
+    if cpu > cfg["cpu_sick"] or disk > cfg["disk_sick"]:
+        mood = "sick"
+    elif cpu > cfg["cpu_warn"] or disk > cfg["disk_warn"]:
+        mood = "stressed"
+    elif cpu < 5:
+        mood = "sleepy"
+    else:
+        mood = "happy"
+
+    # Health drains while sick, recovers otherwise. At 0 the pet faints.
+    if mood == "sick":
+        state["health"] = max(0, state["health"] - 2)
+    else:
+        state["health"] = min(100, state["health"] + 1)
+    if state["health"] == 0:
+        mood = "fainted"
+
+    if mood != state["mood"]:
+        log(f"{state['name']} is now {mood} "
+            f"(cpu={cpu:.0f}% disk={disk:.0f}% health={state['health']})")
+    state["mood"] = mood
+
+
+def main():
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    cfg = load_config()
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    state = load_state(cfg["name"])
+    log(f"petd started: {state['name']} is {state['mood']}, "
+        f"tick every {cfg['tick']:g}s, state in {STATE_DIR}")
+
+    prev = cpu_times()
+    while running:
+        deadline = time.monotonic() + cfg["tick"]
+        while running and time.monotonic() < deadline:
+            time.sleep(0.25)             # short sleeps -> quick, clean stop
+        if not running:
+            break
+        now = cpu_times()
+        tick(state, cfg, cpu_percent(prev, now))
+        prev = now
+        save_state(state)
+
+    save_state(state)
+    log("petd stopping, state saved. Bye!")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
