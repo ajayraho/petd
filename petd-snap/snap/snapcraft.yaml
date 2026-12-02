@@ -1,0 +1,42 @@
+name: petd
+base: core24
+version: '0.3.1'
+summary: Virtual pet that reacts to CPU and disk usage
+description: |
+  petd samples CPU and disk usage and turns them into the mood of a
+  virtual pet. The gui app shows it in a small always-on-top window.
+grade: devel
+confinement: strict
+
+apps:
+  daemon:
+    command: usr/bin/python3 $SNAP/bin/petd
+    daemon: simple
+    restart-condition: on-failure
+    environment:
+      PETD_CONFIG: $SNAP/etc/petd.conf
+      PETD_STATE_DIR: $SNAP_DATA
+      PETD_DISK_PATH: $SNAP_DATA
+
+  gui:
+    command: usr/bin/python3 $SNAP/bin/pet-gui
+    extensions: [gnome]
+    environment:
+      PETD_STATE_DIR: $SNAP_DATA
+      PYTHONPATH: $SNAP/usr/lib/python3.12:$PYTHONPATH
+      TCL_LIBRARY: $SNAP/usr/share/tcltk/tcl8.6
+      TK_LIBRARY: $SNAP/usr/share/tcltk/tk8.6
+
+parts:
+  petd:
+    plugin: dump
+    source: app
+    organize:
+      petd: bin/petd
+      pet-gui: bin/pet-gui
+      petd.conf: etc/petd.conf
+    stage-packages:
+      - python3-minimal
+      - python3.12-minimal
+      - libpython3.12-stdlib
+      - python3-tk
