@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=petd Pet
+Comment=Always-on-top pet showing CPU and disk mood
+Exec=pet-gui
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;

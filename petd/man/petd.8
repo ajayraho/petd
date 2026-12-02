@@ -1,0 +1,19 @@
+.TH PETD 8 "November 2026" "petd 0.3.0" "System Administration"
+.SH NAME
+petd \- virtual pet daemon that reacts to CPU and disk usage
+.SH SYNOPSIS
+.B petd
+.SH DESCRIPTION
+.B petd
+samples CPU and disk usage every few seconds and turns them into the
+mood of a virtual pet. It is normally run by systemd as petd.service.
+.SH FILES
+.TP
+.I /etc/petd.conf
+Name, tick interval and mood thresholds.
+.TP
+.I /var/lib/petd/state.json
+Persistent pet state. Removed on package purge.
+.SH SEE ALSO
+.BR pet-gui (1),
+.BR systemctl (1)
