@@ -1,0 +1,23 @@
+Source: petd
+Section: utils
+Priority: optional
+Maintainer: Your Name <you@example.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Homepage: https://example.com/petd
+Rules-Requires-Root: no
+
+Package: petd
+Architecture: all
+Depends: ${misc:Depends}, python3
+Description: virtual pet that reacts to CPU and disk usage
+ petd is a small daemon that samples CPU and disk usage and turns them
+ into the mood of a virtual pet. Its state persists in /var/lib/petd.
+
+Package: pet-gui
+Architecture: all
+Depends: ${misc:Depends}, python3, python3-tk
+Recommends: petd
+Description: always-on-top window showing the petd pet
+ pet-gui displays the mood, CPU, disk and health of the pet kept by the
+ petd daemon in a small borderless window.

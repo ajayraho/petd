@@ -1,0 +1,6 @@
+petd (0.3.0) resolute; urgency=medium
+
+  * Initial debhelper packaging: split into petd and pet-gui, systemd
+    unit with hardening, sysusers user, man pages.
+
+ -- Ajit Kumar <ajayraho@example.com>  Sun, 22 Nov 2026 21:30:00 +0530
